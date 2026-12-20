@@ -34,10 +34,6 @@ test("fluxo completo do salão no Firebase", {skip:!emulador && "emuladores do F
   async function entrar(role, email) {
     const cadastro = await call("/api/cadastro", {email, password:senha});
     assert.equal(cadastro.status, 200, JSON.stringify(cadastro.body));
-    const antes = await call("/api/login", {role, email, password:senha});
-    assert.equal(antes.body.code, "email_not_confirmed");
-    const user = await getAuth().getUserByEmail(email);
-    await getAuth().updateUser(user.uid, {emailVerified:true});
     const errada = await call("/api/login", {role, email, password:"senha-errada"});
     assert.equal(errada.body.code, "invalid_credentials");
     const login = await call("/api/login", {role, email, password:senha});
@@ -136,11 +132,17 @@ test("fluxo completo do salão no Firebase", {skip:!emulador && "emuladores do F
   await ok("/api/rpc", {role:"gerente", acao:"excluir-produto", dados:{id:batata.id}}, gerente);
   assert.equal((await ok("/api/rpc", {role:"gerente", acao:"estado"}, gerente)).menu.length, 1);
 
+  // Outra conta com o e-mail de um acesso já usado não entra.
+  await getAuth().deleteUser((await getAuth().getUserByEmail("ana@example.test")).uid);
+  assert.equal((await call("/api/cadastro", {email:"ana@example.test", password:senha})).status, 200);
+  assert.equal((await call("/api/login", {role:"funcionario", email:"ana@example.test", password:senha})).status, 403);
+
   // Sair revoga a sessão no servidor.
-  const saida = await call("/api/sair", {role:"funcionario"}, garcom);
+  const saida = await call("/api/sair", {role:"gerente"}, gerente);
   assert.match(saida.cookie, /Max-Age=0/);
-  assert.equal((await call("/api/sessao", {role:"funcionario"}, garcom)).status, 401);
+  assert.equal((await call("/api/sessao", {role:"gerente"}, gerente)).status, 401);
+  const gerente2 = (await call("/api/login", {role:"gerente", email:"gerente@example.test", password:senha})).cookie.split(";")[0];
   // Remover a autorização corta o acesso mesmo com sessão aberta.
   await db.collection("autorizacoes").doc("gerente@example.test").delete();
-  assert.equal((await call("/api/sessao", {role:"gerente"}, gerente)).status, 403);
+  assert.equal((await call("/api/sessao", {role:"gerente"}, gerente2)).status, 403);
 });

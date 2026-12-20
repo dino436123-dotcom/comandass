@@ -71,11 +71,12 @@ export function criarRegras(db) {
   const loja = slug => db.collection("lojas").doc(slug);
   const mesaRef = (slug, numero) => loja(slug).collection("mesas").doc(String(numero));
 
-  async function acessoDe(email) {
+  async function acessoDe(email, uid) {
     if (!email) return null;
     const doc = await db.collection("autorizacoes").doc(email.toLowerCase()).get();
     if (!doc.exists) return null;
-    const {nome, papel, loja:slug = null} = doc.data();
+    const {nome, papel, loja:slug = null, uid:dono} = doc.data();
+    if (dono && dono !== uid) return null;
     return {email:doc.id, nome, papel, loja:slug ?? null};
   }
 
@@ -336,7 +337,7 @@ export function criarRegras(db) {
     let slug;
     let alvo = null;
     if (qr === null) {
-      perfil = await acessoDe(sessao?.email);
+      perfil = await acessoDe(sessao?.email, sessao?.uid);
       if (!perfil) throw negado("Sessão ou acesso à loja inválido. Entre novamente.");
       if (perfil.papel !== "operador" && lojaPedida !== null && lojaPedida !== perfil.loja) {
         throw negado("Esta conta pertence a outra loja.");
