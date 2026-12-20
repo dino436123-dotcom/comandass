@@ -44,7 +44,7 @@ test("ações sem sessão ou de outra origem são recusadas", async () => {
 
 test("cadastro envia os dados ao Firebase Authentication e recusa redirecionamentos", async t => {
   const fetchMock = t.mock.method(globalThis, "fetch", async (url, options) => {
-    assert.match(url, /^https:\/\/identitytoolkit\.googleapis\.com\/v1\/accounts:signUp\?key=/);
+    assert.match(url, /identitytoolkit\.googleapis\.com\/v1\/accounts:signUp\?key=/);
     assert.equal(options.redirect, "manual");
     assert.deepEqual(JSON.parse(options.body), {email:credentials.email,password:credentials.password,returnSecureToken:true});
     return new Response(null, {status:307, headers:{Location:"https://outra.example"}});

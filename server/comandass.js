@@ -55,9 +55,9 @@ async function sessionFor(request, role) {
   // Renova a sessão em uso, como o refresh token fazia no Supabase.
   if (data.expira.toMillis() - Date.now() < (cookieAge - 86400) * 1000) {
     await ref.update({expira:new Date(Date.now() + cookieAge * 1000)});
-    return {email:data.email, ref, cookie:cookieHeader(role, token)};
+    return {email:data.email, uid:data.uid, ref, cookie:cookieHeader(role, token)};
   }
-  return {email:data.email, ref};
+  return {email:data.email, uid:data.uid, ref};
 }
 
 async function startSession(role, user) {
@@ -94,7 +94,18 @@ async function identity(method, body) {
   return result;
 }
 
-const sendVerification = idToken => identity("sendOobCode", {requestType:"VERIFY_EMAIL", idToken}).catch(() => {});
+// Sem confirmação por e-mail: o acesso autorizado fica preso à primeira conta que entra
+// com aquele e-mail. Outra conta com o mesmo e-mail é recusada.
+async function bindAccount(user) {
+  const ref = firestore().collection("autorizacoes").doc(user.email.toLowerCase());
+  await firestore().runTransaction(async tx => {
+    const doc = await tx.get(ref);
+    if (!doc.exists) return;
+    const uid = doc.data().uid;
+    if (uid && uid !== user.localId) throw new Problem("Este acesso já está ligado a outra conta. Fale com o administrador.", 403);
+    if (!uid) tx.update(ref, {uid:user.localId});
+  });
+}
 
 async function boundedBody(request, maxSize) {
   if (Number(request.headers.get("Content-Length")) > maxSize) throw new Problem("Conteúdo grande demais.", 413);
@@ -132,8 +143,8 @@ async function readJson(request) {
 
 let regras;
 const rules = () => regras ??= criarRegras(firestore());
-async function profileFor(email, role, loja) {
-  const result = await rules().executar({acao:"perfil", loja}, {email});
+async function profileFor(email, role, loja, uid) {
+  const result = await rules().executar({acao:"perfil", loja}, {email, uid});
   if (result.role !== role) throw new Problem("Esta conta pertence a outra área.", 403);
   return result;
 }
@@ -158,7 +169,7 @@ async function api(request, url) {
   }
   if (type === "/api/foto") {
     const record = await sessionFor(request, "gerente");
-    const profile = await profileFor(record.email, "gerente", null);
+    const profile = await profileFor(record.email, "gerente", null, record.uid);
     if (request.headers.get("Content-Type") !== "image/jpeg") throw new Problem("Envie uma foto JPEG.", 415);
     const image = await boundedBody(request, 500000);
     if (image[0] !== 255 || image[1] !== 216 || image[2] !== 255) throw new Problem("Envie uma foto JPEG válida.", 415);
@@ -178,8 +189,7 @@ async function api(request, url) {
     const {email, password} = body;
     if (typeof email !== "string" || email.length > 254 || typeof password !== "string"
       || password.length < 8 || password.length > 72) throw new Problem("Confira o e-mail e a senha.");
-    const user = await identity("signUp", {email, password, returnSecureToken:true});
-    await sendVerification(user.idToken);
+    await identity("signUp", {email, password, returnSecureToken:true});
     return json({ok:true});
   }
   if (!roles.has(body.role)) throw new Problem("Selecione a área de acesso.");
@@ -189,12 +199,8 @@ async function api(request, url) {
     if (typeof email !== "string" || email.length > 254 || typeof password !== "string"
       || !password || password.length > 128) throw new Problem("Confira o e-mail e a senha.");
     const user = await identity("signInWithPassword", {email, password, returnSecureToken:true});
-    const [account] = (await identity("lookup", {idToken:user.idToken})).users || [];
-    if (!account?.emailVerified) {
-      await sendVerification(user.idToken);
-      throw new Problem("Confirme seu e-mail antes de entrar.", 400, "email_not_confirmed");
-    }
-    const profile = await profileFor(user.email, role, loja);
+    await bindAccount(user);
+    const profile = await profileFor(user.email, role, loja, user.localId);
     return json(profile, 200, await startSession(role, user));
   }
   if (type === "/api/sair") {
@@ -211,10 +217,10 @@ async function api(request, url) {
 
   const record = await sessionFor(request, role);
   try {
-    if (type === "/api/sessao") return json(await profileFor(record.email, role, loja), 200, record.cookie);
+    if (type === "/api/sessao") return json(await profileFor(record.email, role, loja, record.uid), 200, record.cookie);
     if (type === "/api/rpc") {
       const {role:requestedRole, ...params} = body;
-      return json(await rules().executar(params, {email:record.email}), 200, record.cookie);
+      return json(await rules().executar(params, {email:record.email, uid:record.uid}), 200, record.cookie);
     }
     return json({message:"Página não encontrada."}, 404, record.cookie);
   } catch (error) {

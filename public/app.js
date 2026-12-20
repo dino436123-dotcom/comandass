@@ -416,7 +416,7 @@ document.addEventListener("submit",async event=>{
       const loginForm=root.querySelector('form[data-form="login"]');
       loginForm.elements.email.value=data.email;
       loginForm.elements.senha.focus();
-      authFeedback(loginForm,"Confira sua caixa de entrada e confirme o e-mail pelo link. Depois, volte para entrar.",false);
+      authFeedback(loginForm,"Acesso criado. Digite sua senha para entrar.",false);
     }
     if(["loja","autorizar-acesso","mensalidade"].includes(form.dataset.form))await submitOperator(form.dataset.form,form,data);
     if(form.dataset.form==="nova-mesa"){
