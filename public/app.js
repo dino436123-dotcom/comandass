@@ -22,7 +22,7 @@ const dateKey=new Intl.DateTimeFormat("sv-SE",{timeZone:timezone,year:"numeric",
 const day=stamp=>dateKey.format(new Date(stamp));
 const time=stamp=>hourText.format(new Date(stamp));
 const today=day(Date.now());
-let reportDay=today, selected=8, view=role==="gerente"?"relatorio":"mesas", current, cart={}, cartId, cartVersion;
+let reportDay=today, selected=8, view=role==="gerente"?"relatorio":"chamados", current, cart={}, cartId, cartVersion;
 let busy=false, loading=false, toastTimer, connectionError="";
 let pendingBillIds, billAudio, billSoundEnabled=false;
 const active=()=>qr ? current?.mesas?.[0] : current?.mesas?.find(m=>m.numero===selected && m.ativa!==false);
@@ -39,6 +39,7 @@ function notify(message,error=false) {
   toastTimer=setTimeout(()=>{notification.hidden=true;},5600);
 }
 const billSoundLabel=()=>billSoundEnabled?"Desativar som":"Ativar som";
+const alertRole=()=>role==="gerente"||role==="funcionario";
 function playBillSound() {
   if (billAudio?.state!=="running") return;
   const start=billAudio.currentTime+.02;
@@ -57,7 +58,7 @@ function playBillSound() {
 async function toggleBillSound() {
   if (billSoundEnabled) {
     billSoundEnabled=false;
-    notify("Som de pedidos de conta desativado.");
+    notify("Som dos chamados desativado.");
   } else {
     const Audio=window.AudioContext||window.webkitAudioContext;
     if (!Audio) throw new Error("Este navegador não oferece som para os avisos.");
@@ -66,19 +67,19 @@ async function toggleBillSound() {
     if (!current || !session()) return;
     billSoundEnabled=true;
     playBillSound();
-    notify("Som ativado para novos pedidos de conta.");
+    notify("Som ativado para chamados de garçom e pedidos de conta.");
   }
   const control=root.querySelector('[data-act="som-conta"]');
   if (control) control.textContent=billSoundLabel();
 }
 function checkBillRequests(mesas) {
-  const pending=mesas.filter(m=>m.comanda?.conta);
-  const newRequests=pendingBillIds?pending.filter(m=>!pendingBillIds.has(m.comanda.id)):[];
-  pendingBillIds=new Set(pending.map(m=>m.comanda.id));
+  const pending=[...mesas.filter(m=>m.comanda?.conta).map(m=>({key:"conta-"+m.comanda.id,text:`Mesa ${m.numero} pediu a conta`})),
+    ...mesas.filter(m=>m.chamado).map(m=>({key:"chamado-"+m.numero+"-"+m.chamado,text:`Mesa ${m.numero} chamou o garçom`}))];
+  const newRequests=pendingBillIds?pending.filter(p=>!pendingBillIds.has(p.key)):[];
+  pendingBillIds=new Set(pending.map(p=>p.key));
   if (!newRequests.length) return;
   if (billSoundEnabled) playBillSound();
-  const numbers=newRequests.map(m=>m.numero).join(", ");
-  notify(newRequests.length===1?`Mesa ${numbers} pediu a conta.`:`Mesas ${numbers} pediram a conta.`);
+  notify(newRequests.map(p=>p.text).join(" · ")+".");
 }
 function showModal(html) {
   modal.innerHTML=html;
@@ -90,7 +91,7 @@ function productImage(item) {
     <img src="${safe(photo)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
     <span aria-hidden="true">Ver foto</span></button>` : `<div class="product-placeholder" aria-hidden="true"></div>`;
 }
-function menuHtml(blocked) {
+function menuHtml(blocked,browseOnly=false) {
   const available=current.menu.filter(item=>item.ativo!==false);
   const groups=[...new Set(available.map(item=>item.grupo))];
   if (!groups.length) return '<p class="muted">Nenhum produto disponível no momento.</p>';
@@ -99,8 +100,8 @@ function menuHtml(blocked) {
     const disabled=blocked||qty>=15?"disabled":"";
     return `<article class="product-card">${productImage(item)}
       <div class="product-body"><h4>${safe(item.nome)}</h4><p>${safe(item.desc)}</p><strong class="money">${money(item.preco)}</strong>
-      <div class="qty">${qty?button("−","menos","",`data-id="${safe(item.id)}" aria-label="Remover ${safe(item.nome)}"`) + `<strong>${qty}</strong>`:""}
-      ${button(qty?"+":"Adicionar","mais",qty?"add":"add start-add",`data-id="${safe(item.id)}" aria-label="Adicionar ${safe(item.nome)}" ${disabled}`)}</div></div></article>`;
+      ${browseOnly?"":`<div class="qty">${qty?button("−","menos","",`data-id="${safe(item.id)}" aria-label="Remover ${safe(item.nome)}"`) + `<strong>${qty}</strong>`:""}
+      ${button(qty?"+":"Adicionar","mais",qty?"add":"add start-add",`data-id="${safe(item.id)}" aria-label="Adicionar ${safe(item.nome)}" ${disabled}`)}</div>`}</div></article>`;
   }).join("")}</div></section>`).join("");
 }
 function manageMenu() {
@@ -178,30 +179,67 @@ function paymentSummary(check) {
 }
 function checkHtml(table) {
   const bill=table.comanda;
-  if (!bill) return `<section class="panel"><div class="panel-title"><h2>Comanda</h2>${pill("Livre")}</div><p class="muted">Os pedidos desta mesa aparecem aqui.</p></section>`;
+  if (!bill) return `<section class="panel"><div class="panel-title"><h2>Comanda</h2>${pill("Livre")}</div><p class="muted">${qr?"Os pedidos lançados pelo garçom aparecem aqui.":"Os pedidos desta mesa aparecem aqui."}</p></section>`;
   const allReady=bill.pedidos.every(p=>p.status==="pronto");
   return `<section class="panel"><div class="panel-title"><h2>Comanda</h2>${pill(tableLabel[mode(table)],mode(table))}</div>
     ${linesHtml(billLines(bill.pedidos))}<div class="line total"><span>Total</span><span>${money(sum(bill.pedidos))}</span></div>
     ${paymentSummary(bill)}${bill.pedidos.map(p=>orderHtml(p,table)).join("")}
-    <div class="summary-actions">${bill.conta ? "" : button("Pedir a conta","conta","alt")}
+    <div class="summary-actions">${bill.conta || qr ? "" : button("Pedir a conta","conta","alt")}
     ${!qr?button("Imprimir resumo","resumo","alt"):""}
     ${role==="gerente" && bill.conta ? button("Confirmar recebimento","fechar","",allReady?"":"disabled"):""}</div>
     ${role==="gerente" && bill.conta && !allReady?`<p class="note">Marque os pedidos como prontos na cozinha para liberar o fechamento.</p>`:""}</section>`;
+}
+const sinceText=stamp=>"às "+time(stamp);
+function serviceBar(table) {
+  const bill=table.comanda;
+  const call=table.chamado
+    ? `<button type="button" class="button service-call waiting" disabled>Garçom a caminho</button>`
+    : button("Chamar garçom","chamar","service-call");
+  const billButton=bill?.conta
+    ? `<button type="button" class="button alt" disabled>Conta solicitada</button>`
+    : button("Pedir a conta","conta","alt",bill?"":'disabled title="A conta fica disponível depois do primeiro pedido."');
+  const status=table.chamado?`<p class="note" role="status">Chamado enviado ${sinceText(table.chamado)}. Aguarde na mesa.</p>`
+    : bill?.conta?`<p class="note" role="status">A equipe recebeu o pedido de conta.</p>`
+    : `<p class="note">Escolha no cardápio e chame o garçom para fazer o pedido.</p>`;
+  return `<section class="panel service-bar" aria-label="Atendimento"><div class="service-actions">${call}${billButton}</div>${status}</section>`;
 }
 function customer() {
   const table=active();
   root.innerHTML=`<div class="customer"><header>${brand()}</header>
     <section class="customer-hero">${pill("Mesa "+table.numero)}<h1>Cardápio</h1><p>${safe(current.loja_nome||"Restaurante piloto")}</p></section>
-    <section class="panel">${menuHtml(Boolean(table.comanda?.conta))}</section><div class="customer-bottom">${cartHtml(table)}${checkHtml(table)}</div></div>`;
+    ${serviceBar(table)}
+    <section class="panel">${menuHtml(true,true)}</section><div class="customer-bottom">${checkHtml(table)}</div></div>`;
 }
 function tables() {
   const table=active();
   const manage=role==="gerente"?button("Gerenciar mesas","gerenciar-mesas","small alt"):"";
   if (!table) return `<section class="panel"><div class="panel-title"><h2>Nenhuma mesa ativa</h2>${manage}</div></section>`;
   return `<div class="split"><div class="stack"><section class="panel"><div class="panel-title"><h2>Selecionar mesa</h2>${manage}</div>
-      <div class="table-grid">${current.mesas.filter(t=>t.ativa!==false).map(t=>`<button type="button" data-act="mesa" data-mesa="${t.numero}" class="table-tile ${mode(t)}" aria-pressed="${t.numero===selected}"><strong>Mesa ${t.numero}</strong><span>${tableLabel[mode(t)]}</span></button>`).join("")}</div></section>
+      <div class="table-grid">${current.mesas.filter(t=>t.ativa!==false).map(t=>`<button type="button" data-act="mesa" data-mesa="${t.numero}" class="table-tile ${mode(t)}${t.chamado?" chamando":""}" aria-pressed="${t.numero===selected}"><strong>Mesa ${t.numero}</strong><span>${t.chamado?"Chamando garçom":tableLabel[mode(t)]}</span></button>`).join("")}</div></section>
       <section class="panel"><div class="panel-title"><h2>Cardápio · Mesa ${table.numero}</h2>${button("QR da mesa","qr","small alt")}</div>
       ${menuHtml(Boolean(table.comanda?.conta))}</section></div><aside class="stack checkout" aria-label="Pedidos da mesa">${cartHtml(table)}${checkHtml(table)}</aside></div>`;
+}
+function calls() {
+  const tablesInUse=current.mesas.filter(t=>t.ativa!==false);
+  const waiting=tablesInUse.filter(t=>t.chamado||t.comanda?.conta)
+    .sort((a,b)=>(a.chamado||a.comanda.conta.horario).localeCompare(b.chamado||b.comanda.conta.horario));
+  const open=tablesInUse.filter(t=>t.comanda);
+  const callCard=t=>`<article class="panel call-card"><div class="order-head"><h3>Mesa ${t.numero}</h3>${t.comanda?.conta?pill("Pediu a conta","conta"):""}</div>
+    ${t.chamado?`<p><strong>Chamou o garçom</strong> ${sinceText(t.chamado)}</p>`:""}
+    ${t.comanda?.conta?`<p>${safe(payments[t.comanda.conta.metodo])} · ${money(sum(t.comanda.pedidos))}${t.comanda.conta.metodo==="dinheiro"?" · troco "+money(t.comanda.conta.valor-sum(t.comanda.pedidos)):""}</p>`:""}
+    <div class="primary-links">${t.chamado?button("Atendido","atender","small",`data-mesa="${t.numero}"`):""}${button(t.comanda?"Ver comanda":"Lançar pedido","abrir-mesa","small alt",`data-mesa="${t.numero}"`)}</div></article>`;
+  const ready=o=>o.status==="pronto";
+  const tabCard=t=>{
+    const orders=t.comanda.pedidos, pending=orders.filter(o=>!ready(o)).length;
+    return `<article class="panel tab-card"><div class="panel-title"><h3>Mesa ${t.numero}</h3>${pill(t.chamado?"Chamando garçom":tableLabel[mode(t)],t.chamado?"conta":mode(t))}</div>
+    <p class="muted">Aberta às ${time(t.comanda.abertura)} · ${orders.length} ${orders.length===1?"pedido":"pedidos"}${pending?` · ${pending} na cozinha`:""}</p>
+    ${linesHtml(billLines(orders))}<div class="line total"><span>Total</span><span>${money(sum(orders))}</span></div>
+    <div class="primary-links">${button("Ver comanda","abrir-mesa","small alt",`data-mesa="${t.numero}"`)}</div></article>`;
+  };
+  return `<section class="stack"><div class="panel-title"><h2>Atender agora</h2>${pill(waiting.length,waiting.length?"conta":"")}</div>
+    ${waiting.length?`<div class="calls-grid">${waiting.map(callCard).join("")}</div>`:`<div class="panel muted">Nenhuma mesa chamando agora.</div>`}</section>
+    <section class="stack calls-tabs"><div class="panel-title"><h2>Comandas abertas</h2>${pill(open.length)}</div>
+    ${open.length?`<div class="calls-grid">${open.map(tabCard).join("")}</div>`:`<div class="panel muted">Nenhuma comanda aberta.</div>`}</section>`;
 }
 function manageTables() {
   showModal(`<h2>Gerenciar mesas</h2><div class="managed-tables">${current.mesas.map(table=>`<div class="line"><span>Mesa ${table.numero} · ${table.ativa===false?"Desativada":tableLabel[mode(table)]}</span>
@@ -248,14 +286,14 @@ function report() {
     <section class="panel"><div class="panel-title"><h2>Comandas fechadas</h2></div><div class="table-scroll">${closed.length?`<table><thead><tr><th>Mesa</th><th>Hora</th><th>Forma</th><th>Total</th><th></th></tr></thead><tbody>${closed.map(c=>`<tr><td>${c.mesa}</td><td>${time(c.fechamento)}</td><td>${safe(payments[c.pagamento])}</td><td>${money(c.total)}</td><td>${button("Ver","historico","small alt",`data-id="${safe(c.id)}" aria-label="Ver comanda da mesa ${c.mesa} às ${time(c.fechamento)}"`)}</td></tr>`).join("")}</tbody></table>`:`<p class="muted">Nenhuma comanda encerrada neste dia.</p>`}</div></section></div>`;
 }
 function staff() {
-  const labels={mesas:"Mesas",cozinha:"Cozinha",relatorio:"Visão geral",cardapio:"Cardápio"};
-  const subtitles={mesas:"Selecione a mesa para lançar pedidos e conferir a comanda.",cozinha:"Confirme o pedido, informe a previsão e acompanhe o preparo.",relatorio:"Vendas registradas, movimento do salão e comandas fechadas.",cardapio:"Produtos e preços do cardápio da casa."};
-  const pages=role==="gerente"?["relatorio","mesas","cozinha","cardapio"]:["mesas","cozinha"];
+  const labels={chamados:"Chamados",mesas:"Mesas",cozinha:"Cozinha",relatorio:"Visão geral",cardapio:"Cardápio"};
+  const subtitles={chamados:"Mesas chamando o garçom ou pedindo a conta, e o que está em cada comanda.",mesas:"Selecione a mesa para lançar pedidos e conferir a comanda.",cozinha:"Confirme o pedido, informe a previsão e acompanhe o preparo.",relatorio:"Vendas registradas, movimento do salão e comandas fechadas.",cardapio:"Produtos e preços do cardápio da casa."};
+  const pages=role==="gerente"?["relatorio","chamados","mesas","cozinha","cardapio"]:["chamados","mesas","cozinha"];
   root.innerHTML=`<div class="shell"><aside class="sidebar">${brand(true)}<nav class="sidenav" aria-label="Painel">${pages.map(page=>`<button type="button" data-act="nav" data-view="${page}" ${page===view?'aria-current="page"':""}>${labels[page]}</button>`).join("")}</nav>
     <div class="side-user"><span>${safe(current.nome)}</span><button type="button" data-act="sair">Sair</button></div></aside>
-    <section class="workspace"><div class="topline"><span>${role==="gerente"?"Gerente e caixa":"Área do funcionário"}</span><div class="staff-status">${connectionError?`<span role="status">${safe(connectionError)}</span>`:`<span>${safe(current.loja_nome||"Restaurante piloto")}</span>`}${role==="gerente"?button(billSoundLabel(),"som-conta","small alt",'title="Som para novos pedidos de conta"'):""}</div></div>
+    <section class="workspace"><div class="topline"><span>${role==="gerente"?"Gerente e caixa":"Área do funcionário"}</span><div class="staff-status">${connectionError?`<span role="status">${safe(connectionError)}</span>`:`<span>${safe(current.loja_nome||"Restaurante piloto")}</span>`}${alertRole()?button(billSoundLabel(),"som-conta","small alt",'title="Som para chamados de garçom e pedidos de conta"'):""}</div></div>
     <header class="heading"><div><h1>${labels[view]}</h1><p>${subtitles[view]}</p></div>${view==="relatorio"?`<label class="field">Data <input type="date" id="report-day" value="${reportDay}" max="${today}"></label>`:view==="cardapio"?`<div class="primary-links">${button("Lançar pedido","nav","alt",'data-view="mesas"')}${button("Novo produto","novo-produto")}</div>`:""}</header>
-    ${view==="mesas"?tables():view==="cozinha"?kitchen():view==="cardapio"?manageMenu():report()}</section></div>`;
+    ${view==="chamados"?calls():view==="mesas"?tables():view==="cozinha"?kitchen():view==="cardapio"?manageMenu():report()}</section></div>`;
 }
 function render() {
   if (qr && current) customer();
@@ -270,7 +308,7 @@ async function reload(force=false) {
   try {
     const fresh=role==="operador"&&!qr?await rpc("lojas",{dados:{mes:billMonth}}):await rpc("estado",{qr});
     if (!qr && fresh.role!==role) throw new Error("A conta pertence a outra área.");
-    if (!qr && role==="gerente") checkBillRequests(fresh.mesas);
+    if (!qr && alertRole()) checkBillRequests(fresh.mesas);
     if(!qr && role!=="operador" && !fresh.mesas.some(m=>m.numero===selected&&m.ativa!==false))selected=fresh.mesas.find(m=>m.ativa!==false)?.numero;
     const newTable=qr?fresh.mesas[0]:fresh.mesas?.find(m=>m.numero===selected);
     if (cartVersion && newTable?.versao!==cartVersion && Object.keys(cart).length) {
@@ -455,7 +493,7 @@ document.addEventListener("click",async event=>{
       <p>O cardápio por QR Code pode ser visto sem login. Esta versão não usa cookies de publicidade ou análise de visita.</p>
       <div class="primary-links">${button("Fechar","dispensar","alt")}</div>`);
     if(act==="recarregar")await reload(true);
-    if(act==="som-conta" && !qr && role==="gerente")await toggleBillSound();
+    if(act==="som-conta" && !qr && alertRole())await toggleBillSound();
     if(act==="nav"){view=nextView;render();}
     if(act==="novo-produto" && role==="gerente")editProduct();
     if(act==="editar-produto" && role==="gerente")editProduct(current.menu.find(item=>item.id===id));
@@ -486,6 +524,20 @@ document.addEventListener("click",async event=>{
       await runAction("pedido",active(),{id:cartId,itens:cart,precos},"Pedido enviado à cozinha.",cartVersion);
     }
     if(act==="conta")openBill(active());
+    if(act==="chamar" && qr){
+      await rpc("chamar",{qr});
+      notify("O garçom foi chamado. Aguarde na mesa.");
+      await reload(true);
+    }
+    if(act==="atender" && !qr){
+      await rpc("atender",{mesa:Number(mesa)});
+      notify(`Chamado da mesa ${mesa} atendido.`);
+      await reload(true);
+    }
+    if(act==="abrir-mesa" && !qr){
+      if(selected!==Number(mesa)){cart={};cartId=null;cartVersion=null;}
+      selected=Number(mesa);view="mesas";render();
+    }
     if(act==="pronto"){
       const table=current.mesas.find(m=>m.numero===Number(mesa));
       await runAction("pronto",table,{id},"Pedido marcado como pronto.");

@@ -1,7 +1,7 @@
 import supabase from "./project.json" with { type: "json" };
 
 const roles = new Set(["operador", "gerente", "funcionario"]);
-const qrActions = new Set(["estado", "pedido", "conta"]);
+const qrActions = new Set(["estado", "chamar", "conta"]);
 const qrPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const tokenPattern = /^[A-Za-z0-9._-]+$/;
 const cookieAge = 7 * 24 * 60 * 60;

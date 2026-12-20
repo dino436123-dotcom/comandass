@@ -111,3 +111,17 @@ test("a renovação retorna apenas o perfil e atualiza o cookie", async t => {
   assert.deepEqual(await response.json(),profile);
   assert.match(response.headers.get("Set-Cookie"),/^__Host-comandass-operador=/);
 });
+
+test("pelo QR o cliente chama o garçom, mas não envia pedidos", async t => {
+  const sent=[];
+  t.mock.method(globalThis,"fetch", async (_url, {body}) => {
+    sent.push(JSON.parse(body));
+    return Response.json({ok:true});
+  });
+  const call=await post("/api/rpc",{acao:"chamar",qr});
+  assert.equal(call.status,200);
+  assert.deepEqual(sent,[{acao:"chamar",qr}]);
+  const order=await post("/api/rpc",{acao:"pedido",qr,versao:1,dados:{itens:{suco:1}}});
+  assert.equal(order.status,400);
+  assert.equal(sent.length,1);
+});

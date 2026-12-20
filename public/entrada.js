@@ -8,7 +8,7 @@ const accessProfiles = {
   },
   funcionario: {
     title: "Funcionário",
-    description: "Lance pedidos, confira as mesas e acompanhe o preparo.",
+    description: "Atenda os chamados, lance pedidos e acompanhe as comandas.",
     heading: "Do salão à cozinha."
   },
   operador: {
@@ -63,7 +63,7 @@ function landing() {
         <h2 id="flow-title">Como funciona no salão</h2>
         <div class="flow-layout">
           <div class="flow-grid">
-            <article><span class="flow-icon qr-icon" aria-hidden="true"></span><div><h3>Pedido na mesa</h3><p>O cliente escaneia o QR Code e pede pelo cardápio com fotos. O garçom também pode lançar itens na mesma comanda.</p></div></article>
+            <article><span class="flow-icon qr-icon" aria-hidden="true"></span><div><h3>Atendimento na mesa</h3><p>O cliente escaneia o QR Code, vê o cardápio com fotos e chama o garçom ou pede a conta. O garçom lança os pedidos e acompanha a comanda.</p></div></article>
             <article><span class="flow-icon kitchen-icon" aria-hidden="true"></span><div><h3>Preparo na cozinha</h3><p>A equipe recebe o pedido, informa a previsão e marca quando estiver pronto.</p></div></article>
             <article><span class="flow-icon bill-icon" aria-hidden="true"></span><div><h3>Fechamento no caixa</h3><p>O cliente informa como vai pagar. O caixa confirma o recebimento e libera a mesa.</p></div></article>
           </div>
