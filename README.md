@@ -26,12 +26,12 @@ O botão **Imprimir resumo** gera uma comanda sem valor fiscal. O caixa emite a 
 
 ## Vercel e desenvolvimento
 
-A Vercel serve a interface e os arquivos do PWA em `public/`. A pasta `api/` contém as funções que conversam com o Supabase na mesma origem e usam cookies `HttpOnly`.
+A Vercel serve a interface e os arquivos do PWA em `public/`. A pasta `api/` contém as funções que conversam com o Firebase (Authentication e Firestore) na mesma origem e usam cookies `HttpOnly`. As regras do salão ficam em `server/regras.js`; o navegador nunca acessa o banco direto (`firestore.rules` nega tudo).
 
 1. Com Node.js 24, execute `npm test`. Para ver a interface com dados fictícios, execute `python -m http.server 8080 --directory public` e abra `http://localhost:8080/?demo=1`.
-2. Publique a pasta do projeto na Vercel. O arquivo `vercel.json` define a pasta pública e os cabeçalhos. O endereço e a chave publicável do Supabase atual estão em `server/project.json`. Os arquivos SQL em `supabase/` servem para inicializar **um banco novo**. Para usar o banco atual, publique sem executá-los, exceto as migrações novas de `supabase/migrations/` que ainda não foram aplicadas: rode cada uma uma vez no SQL Editor, antes de publicar a interface que depende dela (por exemplo, `202612200001_chamar_garcom.sql` para o botão **Chamar garçom**). Ao conectar outro banco, mantenha `mesa8_privado` fora dos esquemas expostos e ajuste o endereço do Supabase também em `public/config.js` e na política de conteúdo de `vercel.json`.
-3. Os vínculos do Supabase Auth com as lojas são definidos no servidor. O primeiro operador pode ser autorizado no SQL Editor com um registro em `mesa8_privado.autorizacoes` e papel `operador`, com `loja` nula. Use o e-mail que a pessoa confirmará no Supabase Auth. Não adicione senhas ou chave administrativa ao repositório.
-4. As fotos são públicas para uso no cardápio pelo QR. O upload é restrito ao gerente da loja proprietária. Os registros do salão e as mensalidades ficam no esquema protegido.
+2. Publique a pasta do projeto na Vercel. O arquivo `vercel.json` define a pasta pública, a região (São Paulo) e os cabeçalhos. O ID do projeto Firebase e a chave pública da Web estão em `server/project.json`. A chave da conta de serviço fica só na variável `FIREBASE_SERVICE_ACCOUNT` da Vercel (Firebase → Configurações do projeto → Contas de serviço → Gerar nova chave privada). Com os emuladores do Firebase e Java 21, `npm run test:firebase` testa o fluxo completo.
+3. O vínculo de cada conta com a loja é definido no servidor, pelo e-mail confirmado. O primeiro administrador é autorizado no console do Firebase, em Firestore: crie a coleção `autorizacoes`, um documento com o e-mail (minúsculo) como ID e os campos `nome` (texto), `papel` = `operador` e `loja` = null. Os demais acessos são criados pelo painel de administração. Não adicione senhas ou chaves ao repositório.
+4. As fotos são públicas para uso no cardápio pelo QR e ficam no Firestore (até 500 KB cada), servidas por `/api/foto`. O upload é restrito ao gerente da loja proprietária.
 5. A URL da mesa é compartilhável. Para suspender o acesso pelo QR, desative a mesa no painel do gerente quando a comanda estiver encerrada.
 
 ## Fotos de demonstração

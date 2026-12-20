@@ -2,7 +2,7 @@
 const config = window.MESA8_CONFIG ?? {};
 const route=new URLSearchParams(location.search);
 const roleRoute=route.get("painel");
-const live=Boolean(config.enabled !== false && config.url && !route.has("demo") && !/^demo-mesa-[1-8]$/.test(route.get("mesa")??""));
+const live=Boolean(config.enabled !== false && !route.has("demo") && !/^demo-mesa-[1-8]$/.test(route.get("mesa")??""));
 const requestedShop=route.get("loja");
 const shop=requestedShop || "piloto";
 const payments = {pix:"Pix",credito:"Crédito",debito:"Débito",dinheiro:"Dinheiro"};
@@ -98,7 +98,7 @@ function productPhoto(photo) {
   if (typeof photo !== "string") return "";
   if (/^fotos\/[a-z0-9-]+\.webp$/.test(photo)) return "./"+photo;
   if (live && /^storage:[a-z0-9-]{3,40}\/[a-f0-9-]{36}\.jpg$/.test(photo)) {
-    return config.url.replace(/\/$/,"")+"/storage/v1/object/public/mesa8-cardapio/"+photo.slice(8);
+    return "/api/foto?f="+encodeURIComponent(photo.slice(8));
   }
   if (!live && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo)) return photo;
   return "";
