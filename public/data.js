@@ -2,7 +2,7 @@
 const config = window.MESA8_CONFIG ?? {};
 const route=new URLSearchParams(location.search);
 const roleRoute=route.get("painel");
-const live=Boolean(config.enabled !== false && config.url && !route.has("demo") && !/^demo-mesa-[1-8]$/.test(route.get("mesa")??""));
+const live=Boolean(config.enabled !== false && !route.has("demo") && !/^demo-mesa-[1-8]$/.test(route.get("mesa")??""));
 const requestedShop=route.get("loja");
 const shop=requestedShop || "piloto";
 const payments = {pix:"Pix",credito:"Crédito",debito:"Débito",dinheiro:"Dinheiro"};
@@ -61,6 +61,7 @@ function demoSeed() {
   }));
   const criado=currentTs();
   initial.mesas[2].comanda={id:uuid(),abertura:criado,conta:null,pedidos:[{id:uuid(),origem:"Exemplo",criado,status:"novo",itens:orderItems(menuDemo,{frango:1})}]};
+  initial.mesas[2].chamado=criado;
   initial.mesas[5].comanda={id:uuid(),abertura:criado,conta:{metodo:"pix",valor:null,horario:criado},pedidos:[{id:uuid(),origem:"Exemplo",criado,status:"pronto",pronto:criado,itens:orderItems(menuDemo,{suco:1,sanduiche:1})}]};
   return initial;
 }
@@ -97,7 +98,7 @@ function productPhoto(photo) {
   if (typeof photo !== "string") return "";
   if (/^fotos\/[a-z0-9-]+\.webp$/.test(photo)) return "./"+photo;
   if (live && /^storage:[a-z0-9-]{3,40}\/[a-f0-9-]{36}\.jpg$/.test(photo)) {
-    return config.url.replace(/\/$/,"")+"/storage/v1/object/public/mesa8-cardapio/"+photo.slice(8);
+    return "/api/foto?f="+encodeURIComponent(photo.slice(8));
   }
   if (!live && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo)) return photo;
   return "";
@@ -152,8 +153,8 @@ function saveDemoProduct(db, data, book) {
 }
 function cleanTable(table,guest) {
   if (!guest) return table;
-  const {numero,versao,comanda}=table;
-  return {numero,versao,comanda:comanda && {...comanda,pedidos:comanda.pedidos.map(order=>({...order,origem:undefined,itens:order.itens.map(({custo,...item})=>item)}))}};
+  const {numero,versao,comanda,chamado=null}=table;
+  return {numero,versao,chamado,comanda:comanda && {...comanda,pedidos:comanda.pedidos.map(order=>({...order,origem:undefined,itens:order.itens.map(({custo,...item})=>item)}))}};
 }
 function demoRpc(params) {
   const book=demoBook(), action=params.acao, data=params.dados ?? {};
@@ -205,6 +206,17 @@ function demoRpc(params) {
   }
   if (!table || table.ativa===false) throw new Error("Mesa indisponível.");
   const now=currentTs();
+  if (guest && action==="pedido") throw new Error('Os pedidos são feitos pelo garçom. Toque em "Chamar garçom".');
+  if (action==="chamar" && guest) {
+    table.chamado ??= now;
+    localStorage.setItem(dbKey,JSON.stringify(book));
+    return {ok:true};
+  }
+  if (action==="atender" && !guest) {
+    table.chamado=null;
+    localStorage.setItem(dbKey,JSON.stringify(book));
+    return {ok:true};
+  }
   const current=table.comanda;
   if (action==="pedido" && [...db.mesas.map(m=>m.comanda),...db.historico].some(c=>c?.pedidos.some(p=>p.id===data.id))) return {ok:true};
   if (table.versao!==params.versao) throw new Error("A comanda mudou. Confira a mesa antes de continuar.");
@@ -234,6 +246,7 @@ function demoRpc(params) {
     if (!current?.conta || current.pedidos.some(p=>p.status!=="pronto") || !Object.hasOwn(payments,data.metodo)) throw new Error("Solicite a conta, confira a forma de pagamento e finalize os pedidos antes de encerrar.");
     db.historico.unshift({...current,mesa:table.numero,total:sum(current.pedidos),fechamento:now,pagamento:data.metodo});
     table.comanda=null;
+    table.chamado=null;
     table.versao++;
   } else throw new Error("Seu perfil não tem permissão para essa ação.");
   localStorage.setItem(dbKey,JSON.stringify(book));

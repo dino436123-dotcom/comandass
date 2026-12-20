@@ -49,3 +49,7 @@ dialog:has([data-form=produto]){width:min(555px,calc(100% - 1.3rem));max-height:
 .store-list{margin-top:.9rem}.store-actions{margin-top:.8rem}.access-list{margin:.9rem 0;max-height:170px;overflow:auto}.managed-tables{max-height:260px;overflow:auto;margin-bottom:1rem}.store-card{border-left:4px solid #BD4317}
 .staff-status{display:flex;justify-content:flex-end;align-items:center;gap:.65rem;flex-wrap:wrap;text-align:right}
 .staff-status .button{white-space:nowrap}
+.service-bar{display:grid;gap:.6rem}.service-actions{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}.service-actions .button{width:100%;min-height:52px;font-size:1.02rem}.service-call.waiting{background:var(--warm);color:#74440D;opacity:1}
+.calls-grid{display:grid;gap:.8rem;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}.call-card{display:grid;gap:.55rem;border-color:#EFD3A1;background:#FFF8EC}.tab-card .primary-links{margin-top:.7rem}.calls-tabs{margin-top:1.4rem}
+.table-tile.chamando{background:var(--warm);border-color:#E3B66E}.table-tile.chamando span{color:#74440D;font-weight:650}
+@media (max-width:420px){.service-actions{grid-template-columns:1fr}}
